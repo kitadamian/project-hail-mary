@@ -1,0 +1,1387 @@
+<!DOCTYPE html>
+<html lang="pl" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>PROJECT: HAIL MARY</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Orbitron', 'sans-serif'],
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    :root {
+      --bg-color: #f0f4f8;
+      --ui-bg: rgba(255, 255, 255, 0.85);
+      --ui-border: rgba(15, 23, 42, 0.14);
+      --text-main: #0f172a;
+      --text-muted: #475569;
+      --accent-primary: #0284c7;
+      --accent-glow: rgba(2, 132, 199, 0.35);
+    }
+
+    html.dark {
+      --bg-color: #030712;
+      --ui-bg: rgba(9, 15, 32, 0.82);
+      --ui-border: rgba(56, 189, 248, 0.25);
+      --text-main: #f1f5f9;
+      --text-muted: #94a3b8;
+      --accent-primary: #38bdf8;
+      --accent-glow: rgba(56, 189, 248, 0.45);
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: var(--bg-color);
+      color: var(--text-main);
+      touch-action: none;
+      font-family: 'Inter', sans-serif;
+    }
+
+    #gameCanvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      position: fixed;
+      inset: 0;
+      z-index: 1;
+    }
+
+    .glass-panel {
+      background: var(--ui-bg);
+      border: 1px solid var(--ui-border);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      box-shadow: 0 12px 40px rgba(0, 0, 0, 0.25);
+    }
+
+    .sci-btn {
+      transition: transform 0.14s ease, box-shadow 0.2s ease, background-color 0.2s ease, opacity 0.2s ease;
+    }
+    .sci-btn:hover:not(:disabled) {
+      transform: translateY(-1px);
+    }
+    .sci-btn:active:not(:disabled) {
+      transform: scale(0.95);
+    }
+
+    .pulse-btn-ring {
+      box-shadow: 0 0 0 0 var(--accent-glow);
+      animation: pulseGlow 2.2s infinite;
+    }
+    @keyframes pulseGlow {
+      0% { box-shadow: 0 0 0 0 var(--accent-glow); }
+      70% { box-shadow: 0 0 0 14px rgba(56, 189, 248, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0); }
+    }
+
+    .hud-safe-top {
+      padding-top: max(0.75rem, env(safe-area-inset-top));
+    }
+    .hud-safe-bottom {
+      padding-bottom: max(1rem, env(safe-area-inset-bottom));
+    }
+  </style>
+</head>
+<body>
+  <!-- Główny Canvas gry (full viewport z obsługą DPR) -->
+  <canvas id="gameCanvas" aria-label="Pole gry Project Hail Mary"></canvas>
+
+  <!-- Minimalistyczny HUD podczas gry -->
+  <header id="hud" class="hidden fixed top-0 left-0 right-0 z-20 px-3 sm:px-5 hud-safe-top pointer-events-none">
+    <div class="max-w-6xl mx-auto flex flex-wrap items-start justify-between gap-2">
+      <!-- Lewa strona HUD: Statystyki -->
+      <div class="glass-panel rounded-2xl px-3.5 py-2 sm:px-4 sm:py-2.5 flex flex-col gap-1.5 min-w-[205px] sm:min-w-[260px] pointer-events-auto">
+        <div class="flex items-center justify-between gap-4">
+          <div>
+            <div class="text-[10px] uppercase tracking-wider font-semibold opacity-70">Wynik / Dystans</div>
+            <div class="font-display text-sm sm:text-base font-bold text-sky-600 dark:text-sky-400">
+              <span id="hudScore">0</span> <span class="text-xs font-sans opacity-75">pkt</span>
+              <span class="mx-1 opacity-40">•</span>
+              <span id="hudDistance">0.0</span> <span class="text-[11px] font-sans opacity-75">l.ś.</span>
+            </div>
+          </div>
+          <div class="text-right">
+            <div class="text-[10px] uppercase tracking-wider font-semibold opacity-70">Taumeba</div>
+            <div class="font-display text-sm sm:text-base font-bold text-emerald-600 dark:text-emerald-400">
+              🧬 <span id="hudTaumeba">0</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Pasek Kadłuba (Życie) -->
+        <div class="space-y-1">
+          <div class="flex justify-between text-[10px] uppercase tracking-wider font-semibold">
+            <span class="opacity-75">Kadłub</span>
+            <span id="hudHullText" class="text-rose-600 dark:text-rose-400">100%</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-slate-300/70 dark:bg-slate-800 overflow-hidden">
+            <div id="hudHullBar" class="h-full rounded-full bg-gradient-to-r from-rose-500 via-amber-400 to-emerald-400 transition-all duration-150" style="width: 100%"></div>
+          </div>
+        </div>
+
+        <!-- Pasek Energii / Astrofaga (do impulsu) -->
+        <div class="space-y-1">
+          <div class="flex justify-between text-[10px] uppercase tracking-wider font-semibold">
+            <span class="opacity-75">Astrofag (Impuls)</span>
+            <span id="hudEnergyText" class="text-amber-600 dark:text-amber-400">100%</span>
+          </div>
+          <div class="w-full h-2 rounded-full bg-slate-300/70 dark:bg-slate-800 overflow-hidden">
+            <div id="hudEnergyBar" class="h-full rounded-full bg-gradient-to-r from-amber-500 to-yellow-300 transition-all duration-150" style="width: 100%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Prawa strona HUD: Przyciski sterujące UI -->
+      <div class="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+        <button id="themeToggleBtn" type="button" title="Przełącz tryb ciemny / jasny"
+          class="sci-btn glass-panel rounded-xl p-2.5 sm:p-3 text-sm font-semibold flex items-center justify-center">
+          <span id="themeIcon">☀️</span>
+        </button>
+        <button id="musicToggleBtn" type="button" title="Włącz / wyłącz muzykę w tle"
+          class="sci-btn glass-panel rounded-xl px-2.5 py-2.5 sm:px-3 sm:py-3 text-xs sm:text-sm font-semibold flex items-center gap-1.5">
+          <span id="musicIcon">🎵</span>
+          <span class="hidden sm:inline" id="musicLabel">ON</span>
+        </button>
+        <button id="sfxToggleBtn" type="button" title="Włącz / wyłącz efekty dźwiękowe"
+          class="sci-btn glass-panel rounded-xl p-2.5 sm:p-3 text-sm font-semibold flex items-center justify-center">
+          <span id="sfxIcon">🔊</span>
+        </button>
+        <button id="pauseBtn" type="button" title="Pauza (P lub Esc)"
+          class="sci-btn glass-panel rounded-xl p-2.5 sm:p-3 text-sm font-semibold flex items-center justify-center">
+          <span>⏸️</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Przycisk ekranowy impulsu / tarczy (szczególnie wygodny na mobile i dostępny też na desktop) -->
+  <div id="mobilePulseWrap" class="hidden fixed right-4 bottom-4 sm:right-6 sm:bottom-6 z-20 hud-safe-bottom pointer-events-none">
+    <button id="pulseBtn" type="button"
+      class="sci-btn pointer-events-auto w-20 h-20 sm:w-22 sm:h-22 rounded-full glass-panel border-2 border-sky-500/60 dark:border-sky-400/70 flex flex-col items-center justify-center gap-0.5 text-center shadow-lg pulse-btn-ring">
+      <span class="text-xl sm:text-2xl leading-none">🛡️</span>
+      <span class="font-display text-[10px] font-bold tracking-wider uppercase text-sky-700 dark:text-sky-300">Impuls</span>
+      <span class="text-[9px] opacity-70">[Spacja]</span>
+    </button>
+  </div>
+
+  <!-- Dyskretne powiadomienie (np. nowa fala, brak energii) -->
+  <div id="toastBanner" class="hidden fixed top-28 sm:top-24 left-1/2 -translate-x-1/2 z-30 pointer-events-none">
+    <div class="glass-panel rounded-full px-5 py-2 text-xs sm:text-sm font-display font-bold tracking-wider uppercase text-sky-600 dark:text-sky-300 shadow-lg">
+      <span id="toastText">Fala 2</span>
+    </div>
+  </div>
+
+  <!-- EKRAN STARTOWY -->
+  <section id="startScreen" class="fixed inset-0 z-30 flex items-center justify-center p-4">
+    <div class="glass-panel rounded-3xl max-w-lg w-full p-6 sm:p-8 text-center flex flex-col gap-5">
+      <!-- Górne przełączniki na ekranie startowym -->
+      <div class="flex items-center justify-between text-xs">
+        <span class="px-3 py-1 rounded-full bg-sky-500/15 text-sky-700 dark:text-sky-300 font-semibold tracking-wider uppercase">
+          System Tau Ceti
+        </span>
+        <div class="flex items-center gap-2">
+          <button id="startThemeBtn" type="button" class="sci-btn glass-panel rounded-xl px-2.5 py-1.5 font-semibold" title="Tryb ciemny / jasny">
+            <span class="themeIconMirror">☀️</span>
+          </button>
+          <button id="startMusicBtn" type="button" class="sci-btn glass-panel rounded-xl px-2.5 py-1.5 font-semibold" title="Muzyka">
+            <span class="musicIconMirror">🎵</span>
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <h1 class="font-display text-3xl sm:text-4xl font-black tracking-wider bg-gradient-to-r from-sky-500 via-cyan-400 to-emerald-400 bg-clip-text text-transparent">
+          PROJECT:<br>HAIL MARY
+        </h1>
+        <p class="mt-3 text-sm sm:text-base leading-relaxed opacity-85">
+          Słońce umiera. Poprowadź statek <strong class="text-sky-600 dark:text-sky-400">Hail Mary</strong> przez układ Tau Ceti.
+          Zbieraj <strong>Astrofag</strong> (paliwo i impuls energetyczny) oraz <strong>Taumebę</strong> (ratunek dla Ziemi).
+          Unikaj asteroid, kosmicznych śmieci i rozbłysków słonecznych!
+        </p>
+      </div>
+
+      <!-- Legenda sterowania -->
+      <div class="grid grid-cols-2 gap-2.5 text-left text-xs">
+        <div class="rounded-2xl p-3 bg-slate-900/5 dark:bg-white/5 border border-slate-900/10 dark:border-white/10">
+          <div class="font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400 mb-1">Komputer</div>
+          <div class="opacity-80">Strzałki / WASD: Ruch<br>Spacja: Impuls / Tarcza<br>P / Esc: Pauza</div>
+        </div>
+        <div class="rounded-2xl p-3 bg-slate-900/5 dark:bg-white/5 border border-slate-900/10 dark:border-white/10">
+          <div class="font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 mb-1">Mobile</div>
+          <div class="opacity-80">Przeciągnij palcem: Ruch<br>Przycisk 🛡️: Impuls</div>
+        </div>
+      </div>
+
+      <!-- Najlepszy wynik -->
+      <div class="text-xs font-semibold opacity-75">
+        Najlepszy wynik: <span id="startBestScore" class="font-display text-sky-600 dark:text-sky-400">0</span> pkt
+      </div>
+
+      <button id="startBtn" type="button"
+        class="sci-btn w-full py-4 rounded-2xl font-display font-bold tracking-widest uppercase text-base sm:text-lg text-white bg-gradient-to-r from-sky-600 to-cyan-500 hover:from-sky-500 hover:to-cyan-400 shadow-lg shadow-sky-500/30">
+        START MISJI
+      </button>
+
+      <!-- Informacje o autorze -->
+      <footer class="pt-2 border-t border-slate-900/10 dark:border-white/10 text-xs opacity-80">
+        Autor:
+        <a href="https://linktr.ee/kitadamian" target="_blank" rel="noopener noreferrer"
+          class="font-semibold text-sky-600 dark:text-sky-400 hover:underline">
+          Damian Kita
+        </a>
+      </footer>
+    </div>
+  </section>
+
+  <!-- EKRAN PAUZY -->
+  <section id="pauseScreen" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/35 backdrop-blur-xs">
+    <div class="glass-panel rounded-3xl max-w-sm w-full p-6 sm:p-7 text-center flex flex-col gap-4">
+      <h2 class="font-display text-2xl sm:text-3xl font-bold tracking-wider text-sky-600 dark:text-sky-400">
+        MISJA WSTRZYMANA
+      </h2>
+      <p class="text-sm opacity-80">Systemy statku Hail Mary w trybie gotowości.</p>
+
+      <div class="flex flex-col gap-2.5 mt-1">
+        <button id="resumeBtn" type="button"
+          class="sci-btn w-full py-3.5 rounded-2xl font-display font-bold tracking-wider uppercase text-white bg-gradient-to-r from-sky-600 to-cyan-500 shadow-md">
+          WZNÓW MISJĘ
+        </button>
+        <button id="restartFromPauseBtn" type="button"
+          class="sci-btn w-full py-3 rounded-2xl font-semibold text-sm bg-slate-900/10 dark:bg-white/10 hover:bg-slate-900/15 dark:hover:bg-white/15">
+          Zacznij od nowa
+        </button>
+      </div>
+
+      <footer class="pt-3 border-t border-slate-900/10 dark:border-white/10 text-xs opacity-80">
+        Autor:
+        <a href="https://linktr.ee/kitadamian" target="_blank" rel="noopener noreferrer"
+          class="font-semibold text-sky-600 dark:text-sky-400 hover:underline">
+          Damian Kita
+        </a>
+      </footer>
+    </div>
+  </section>
+
+  <!-- EKRAN KOŃCA GRY (GAME OVER) -->
+  <section id="gameOverScreen" class="hidden fixed inset-0 z-30 flex items-center justify-center p-4 bg-slate-950/45 backdrop-blur-xs">
+    <div class="glass-panel rounded-3xl max-w-md w-full p-6 sm:p-8 text-center flex flex-col gap-5">
+      <div>
+        <div class="text-xs uppercase tracking-widest font-bold text-rose-600 dark:text-rose-400 mb-1">
+          Kadłub zniszczony
+        </div>
+        <h2 class="font-display text-2xl sm:text-3xl font-black tracking-wider">
+          KONIEC MISJI
+        </h2>
+      </div>
+
+      <div class="grid grid-cols-2 gap-3 text-sm">
+        <div class="rounded-2xl p-3 bg-slate-900/5 dark:bg-white/5 border border-slate-900/10 dark:border-white/10">
+          <div class="text-[11px] uppercase opacity-70">Wynik</div>
+          <div id="finalScore" class="font-display text-xl font-bold text-sky-600 dark:text-sky-400 mt-0.5">0</div>
+        </div>
+        <div class="rounded-2xl p-3 bg-slate-900/5 dark:bg-white/5 border border-slate-900/10 dark:border-white/10">
+          <div class="text-[11px] uppercase opacity-70">Rekord</div>
+          <div id="finalBestScore" class="font-display text-xl font-bold text-amber-600 dark:text-amber-400 mt-0.5">0</div>
+        </div>
+        <div class="rounded-2xl p-3 bg-slate-900/5 dark:bg-white/5 border border-slate-900/10 dark:border-white/10">
+          <div class="text-[11px] uppercase opacity-70">Dystans</div>
+          <div id="finalDistance" class="font-display text-lg font-bold mt-0.5">0.0 l.ś.</div>
+        </div>
+        <div class="rounded-2xl p-3 bg-slate-900/5 dark:bg-white/5 border border-slate-900/10 dark:border-white/10">
+          <div class="text-[11px] uppercase opacity-70">Taumeba</div>
+          <div id="finalTaumeba" class="font-display text-lg font-bold text-emerald-600 dark:text-emerald-400 mt-0.5">0</div>
+        </div>
+      </div>
+
+      <button id="restartBtn" type="button"
+        class="sci-btn w-full py-4 rounded-2xl font-display font-bold tracking-widest uppercase text-base text-white bg-gradient-to-r from-emerald-600 to-teal-500 hover:from-emerald-500 hover:to-teal-400 shadow-lg shadow-emerald-500/30">
+        ZAGRAJ PONOWNIE
+      </button>
+
+      <footer class="pt-2 border-t border-slate-900/10 dark:border-white/10 text-xs opacity-80">
+        Autor:
+        <a href="https://linktr.ee/kitadamian" target="_blank" rel="noopener noreferrer"
+          class="font-semibold text-sky-600 dark:text-sky-400 hover:underline">
+          Damian Kita
+        </a>
+      </footer>
+    </div>
+  </section>
+
+  <script>
+    /**
+     * PROJECT: HAIL MARY
+     * Kompletna gra przeglądarkowa 2D w jednym pliku HTML.
+     * - Full-viewport canvas z obsługą devicePixelRatio (DPR)
+     * - Syntezowana muzyka ambient sci-fi i SFX przez Web Audio API
+     * - Tryb ciemny i jasny (laboratoryjny)
+     * - Pełna obsługa klawiatury/myszy oraz dotyku (Android/iOS)
+     */
+
+    // --- 1. AUDIO ENGINE (Web Audio API bez zewnętrznych plików) ---
+    class SoundEngine {
+      constructor() {
+        this.ctx = null;
+        this.musicGain = null;
+        this.sfxGain = null;
+        this.musicEnabled = true;
+        this.sfxEnabled = true;
+        this.musicTimer = null;
+        this.arpStep = 0;
+        this.isStarted = false;
+      }
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (!AudioCtx) return;
+          this.ctx = new AudioCtx();
+
+          this.musicGain = this.ctx.createGain();
+          this.musicGain.gain.value = this.musicEnabled ? 0.16 : 0;
+          this.musicGain.connect(this.ctx.destination);
+
+          this.sfxGain = this.ctx.createGain();
+          this.sfxGain.gain.value = this.sfxEnabled ? 0.28 : 0;
+          this.sfxGain.connect(this.ctx.destination);
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
+        if (!this.isStarted) {
+          this.isStarted = true;
+          this.startAmbientMusic();
+        }
+      }
+
+      toggleMusic() {
+        this.musicEnabled = !this.musicEnabled;
+        if (this.musicGain && this.ctx) {
+          this.musicGain.gain.setTargetAtTime(this.musicEnabled ? 0.16 : 0, this.ctx.currentTime, 0.15);
+        }
+        return this.musicEnabled;
+      }
+
+      toggleSfx() {
+        this.sfxEnabled = !this.sfxEnabled;
+        if (this.sfxGain && this.ctx) {
+          this.sfxGain.gain.setTargetAtTime(this.sfxEnabled ? 0.28 : 0, this.ctx.currentTime, 0.05);
+        }
+        return this.sfxEnabled;
+      }
+
+      // Delikatny kosmiczny pad + arpeggio sci-fi
+      startAmbientMusic() {
+        if (this.musicTimer) clearInterval(this.musicTimer);
+        // Skala D-moll / D-dorycka dająca klimat głębokiego kosmosu
+        const scale = [146.83, 174.61, 220.00, 261.63, 293.66, 329.63, 220.00, 174.61];
+        const padNotes = [73.42, 110.00, 146.83];
+
+        this.musicTimer = setInterval(() => {
+          if (!this.ctx || !this.musicEnabled || this.ctx.state !== 'running') return;
+          const now = this.ctx.currentTime;
+
+          // Arpeggio
+          const freq = scale[this.arpStep % scale.length];
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          const filter = this.ctx.createBiquadFilter();
+
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq * (this.arpStep % 16 >= 8 ? 2 : 1), now);
+
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(900, now);
+
+          gain.gain.setValueAtTime(0.0001, now);
+          gain.gain.exponentialRampToValueAtTime(0.18, now + 0.18);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.15);
+
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(this.musicGain);
+
+          osc.start(now);
+          osc.stop(now + 1.2);
+
+          // Co 8 kroków głęboki kosmiczny pad
+          if (this.arpStep % 8 === 0) {
+            const pFreq = padNotes[(this.arpStep / 8) % padNotes.length];
+            const padOsc = this.ctx.createOscillator();
+            const padGain = this.ctx.createGain();
+            padOsc.type = 'triangle';
+            padOsc.frequency.setValueAtTime(pFreq, now);
+
+            padGain.gain.setValueAtTime(0.0001, now);
+            padGain.gain.linearRampToValueAtTime(0.22, now + 1.2);
+            padGain.gain.linearRampToValueAtTime(0.0001, now + 4.4);
+
+            padOsc.connect(padGain);
+            padGain.connect(this.musicGain);
+            padOsc.start(now);
+            padOsc.stop(now + 4.5);
+          }
+
+          this.arpStep++;
+        }, 560);
+      }
+
+      playClick() {
+        if (!this.ctx || !this.sfxEnabled) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(620, now);
+        osc.frequency.exponentialRampToValueAtTime(340, now + 0.06);
+        gain.gain.setValueAtTime(0.2, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.07);
+        osc.connect(gain);
+        gain.connect(this.sfxGain);
+        osc.start(now);
+        osc.stop(now + 0.08);
+      }
+
+      playCollect(isTaumeba = false) {
+        if (!this.ctx || !this.sfxEnabled) return;
+        const now = this.ctx.currentTime;
+        const notes = isTaumeba ? [587.33, 880.00, 1174.66] : [523.25, 783.99];
+        notes.forEach((n, idx) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(n, now + idx * 0.055);
+          gain.gain.setValueAtTime(0.001, now + idx * 0.055);
+          gain.gain.exponentialRampToValueAtTime(0.26, now + idx * 0.055 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.055 + 0.25);
+          osc.connect(gain);
+          gain.connect(this.sfxGain);
+          osc.start(now + idx * 0.055);
+          osc.stop(now + idx * 0.055 + 0.27);
+        });
+      }
+
+      playHit() {
+        if (!this.ctx || !this.sfxEnabled) return;
+        const now = this.ctx.currentTime;
+        // Głuchy wybuch (oscylator + krótki szum)
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(140, now);
+        osc.frequency.exponentialRampToValueAtTime(34, now + 0.28);
+        gain.gain.setValueAtTime(0.45, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+        osc.connect(gain);
+        gain.connect(this.sfxGain);
+        osc.start(now);
+        osc.stop(now + 0.32);
+      }
+
+      playPulse() {
+        if (!this.ctx || !this.sfxEnabled) return;
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(210, now);
+        osc.frequency.exponentialRampToValueAtTime(840, now + 0.16);
+        osc.frequency.exponentialRampToValueAtTime(120, now + 0.45);
+        gain.gain.setValueAtTime(0.32, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.48);
+        osc.connect(gain);
+        gain.connect(this.sfxGain);
+        osc.start(now);
+        osc.stop(now + 0.5);
+      }
+
+      playGameOver() {
+        if (!this.ctx || !this.sfxEnabled) return;
+        const now = this.ctx.currentTime;
+        const freqs = [293.66, 261.63, 220.00, 146.83];
+        freqs.forEach((f, i) => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(f, now + i * 0.14);
+          gain.gain.setValueAtTime(0.2, now + i * 0.14);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.14 + 0.4);
+          osc.connect(gain);
+          gain.connect(this.sfxGain);
+          osc.start(now + i * 0.14);
+          osc.stop(now + i * 0.14 + 0.42);
+        });
+      }
+    }
+
+    const sound = new SoundEngine();
+
+    // --- 2. ELEMENTY DOM ---
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+
+    const hudEl = document.getElementById('hud');
+    const mobilePulseWrap = document.getElementById('mobilePulseWrap');
+    const startScreen = document.getElementById('startScreen');
+    const pauseScreen = document.getElementById('pauseScreen');
+    const gameOverScreen = document.getElementById('gameOverScreen');
+
+    const hudScore = document.getElementById('hudScore');
+    const hudDistance = document.getElementById('hudDistance');
+    const hudTaumeba = document.getElementById('hudTaumeba');
+    const hudHullText = document.getElementById('hudHullText');
+    const hudHullBar = document.getElementById('hudHullBar');
+    const hudEnergyText = document.getElementById('hudEnergyText');
+    const hudEnergyBar = document.getElementById('hudEnergyBar');
+
+    const startBestScore = document.getElementById('startBestScore');
+    const finalScore = document.getElementById('finalScore');
+    const finalBestScore = document.getElementById('finalBestScore');
+    const finalDistance = document.getElementById('finalDistance');
+    const finalTaumeba = document.getElementById('finalTaumeba');
+
+    const toastBanner = document.getElementById('toastBanner');
+    const toastText = document.getElementById('toastText');
+
+    // --- 3. STAN GRY I KONFIGURACJA ---
+    const STORAGE_KEY_BEST = 'project_hail_mary_best_score_v1';
+    const STORAGE_KEY_THEME = 'project_hail_mary_theme_v1';
+
+    let isDarkMode = true;
+    let width = window.innerWidth;
+    let height = window.innerHeight;
+    let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    let gameState = 'menu'; // 'menu' | 'playing' | 'paused' | 'gameover'
+    let score = 0;
+    let bestScore = parseInt(localStorage.getItem(STORAGE_KEY_BEST) || '0', 10) || 0;
+    let distance = 0; // w latach świetlnych (symbolicznie)
+    let taumebaCount = 0;
+    let wave = 1;
+    let shakeTime = 0;
+    let shakeMagnitude = 0;
+    let toastTimer = null;
+
+    // Gracz (statek Hail Mary)
+    const player = {
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      radius: 20,
+      hull: 100,
+      maxHull: 100,
+      energy: 100,
+      maxEnergy: 100,
+      invulnTimer: 0,
+      shieldTimer: 0,
+      pulseWaveRadius: 0,
+      pulseWaveActive: false,
+      tilt: 0
+    };
+
+    // Sterowanie
+    const keys = new Set();
+    let touchActive = false;
+    let touchTargetX = 0;
+    let touchTargetY = 0;
+
+    // Obiekty gry
+    let stars = [];
+    let obstacles = []; // asteroidy, śmieci kosmiczne, rozbłyski
+    let collectibles = []; // astrofag (energia), taumeba (punkty + cel misji)
+    let particles = [];
+    let lastTime = 0;
+    let spawnObstacleTimer = 0;
+    let spawnCollectibleTimer = 0;
+
+    // --- 4. TRYB CIEMNY / JASNY ---
+    function applyTheme(dark) {
+      isDarkMode = dark;
+      if (dark) {
+        document.documentElement.classList.add('dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+      }
+      localStorage.setItem(STORAGE_KEY_THEME, dark ? 'dark' : 'light');
+      const icon = dark ? '☀️' : '🌙';
+      document.getElementById('themeIcon').textContent = icon;
+      document.querySelectorAll('.themeIconMirror').forEach(el => el.textContent = icon);
+    }
+
+    const savedTheme = localStorage.getItem(STORAGE_KEY_THEME);
+    if (savedTheme === 'light') {
+      applyTheme(false);
+    } else {
+      applyTheme(true);
+    }
+
+    // --- 5. RESPONSYWNY CANVAS (DPR) ---
+    function resizeCanvas() {
+      width = window.innerWidth;
+      height = window.innerHeight;
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      canvas.style.width = `${width}px`;
+      canvas.style.height = `${height}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      // Utrzymanie statku w granicach ekranu po obrocie/zmianie rozmiaru
+      if (gameState === 'menu') {
+        player.x = width * 0.5;
+        player.y = height * 0.78;
+      } else {
+        player.x = Math.max(player.radius + 10, Math.min(width - player.radius - 10, player.x));
+        player.y = Math.max(player.radius + 10, Math.min(height - player.radius - 10, player.y));
+      }
+
+      if (stars.length === 0) initStars();
+    }
+
+    function initStars() {
+      stars = [];
+      const count = Math.floor((width * height) / 7500);
+      for (let i = 0; i < Math.max(60, Math.min(180, count)); i++) {
+        const layer = Math.random(); // paralaksa 3 warstw
+        stars.push({
+          x: Math.random() * width,
+          y: Math.random() * height,
+          size: layer > 0.8 ? 2.4 : (layer > 0.4 ? 1.5 : 0.9),
+          speed: 35 + layer * 140,
+          alpha: 0.25 + layer * 0.7
+        });
+      }
+    }
+
+    // --- 6. POWIADOMIENIA I HUD ---
+    function showToast(msg) {
+      toastText.textContent = msg;
+      toastBanner.classList.remove('hidden');
+      if (toastTimer) clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => {
+        toastBanner.classList.add('hidden');
+      }, 2200);
+    }
+
+    function updateHUD() {
+      hudScore.textContent = Math.floor(score).toLocaleString('pl-PL');
+      hudDistance.textContent = distance.toFixed(1);
+      hudTaumeba.textContent = taumebaCount;
+
+      const hullPct = Math.max(0, Math.round((player.hull / player.maxHull) * 100));
+      hudHullText.textContent = `${hullPct}%`;
+      hudHullBar.style.width = `${hullPct}%`;
+
+      const energyPct = Math.max(0, Math.round((player.energy / player.maxEnergy) * 100));
+      hudEnergyText.textContent = `${energyPct}%`;
+      hudEnergyBar.style.width = `${energyPct}%`;
+    }
+
+    // --- 7. MECHANIKA GRY ---
+    function resetGame() {
+      score = 0;
+      distance = 0;
+      taumebaCount = 0;
+      wave = 1;
+      shakeTime = 0;
+      obstacles = [];
+      collectibles = [];
+      particles = [];
+      spawnObstacleTimer = 0.6;
+      spawnCollectibleTimer = 0.9;
+
+      player.x = width * 0.5;
+      player.y = height * 0.78;
+      player.vx = 0;
+      player.vy = 0;
+      player.hull = player.maxHull;
+      player.energy = player.maxEnergy;
+      player.invulnTimer = 0.8;
+      player.shieldTimer = 0;
+      player.pulseWaveActive = false;
+      player.pulseWaveRadius = 0;
+      player.tilt = 0;
+      touchActive = false;
+
+      updateHUD();
+    }
+
+    function startGame() {
+      sound.init();
+      sound.playClick();
+      resetGame();
+      gameState = 'playing';
+      startScreen.classList.add('hidden');
+      pauseScreen.classList.add('hidden');
+      gameOverScreen.classList.add('hidden');
+      hudEl.classList.remove('hidden');
+      mobilePulseWrap.classList.remove('hidden');
+      showToast('Misja rozpoczęta • Tau Ceti');
+    }
+
+    function togglePause() {
+      if (gameState === 'playing') {
+        gameState = 'paused';
+        pauseScreen.classList.remove('hidden');
+        sound.playClick();
+      } else if (gameState === 'paused') {
+        gameState = 'playing';
+        pauseScreen.classList.add('hidden');
+        lastTime = performance.now();
+        sound.playClick();
+      }
+    }
+
+    function triggerGameOver() {
+      gameState = 'gameover';
+      sound.playGameOver();
+      hudEl.classList.add('hidden');
+      mobilePulseWrap.classList.add('hidden');
+
+      const finalS = Math.floor(score);
+      if (finalS > bestScore) {
+        bestScore = finalS;
+        localStorage.setItem(STORAGE_KEY_BEST, String(bestScore));
+      }
+
+      finalScore.textContent = finalS.toLocaleString('pl-PL');
+      finalBestScore.textContent = bestScore.toLocaleString('pl-PL');
+      startBestScore.textContent = bestScore.toLocaleString('pl-PL');
+      finalDistance.textContent = `${distance.toFixed(1)} l.ś.`;
+      finalTaumeba.textContent = taumebaCount;
+
+      gameOverScreen.classList.remove('hidden');
+    }
+
+    function activatePulse() {
+      if (gameState !== 'playing') return;
+      if (player.energy < 35) {
+        showToast('Za mało Astrofaga (min. 35%)');
+        return;
+      }
+      player.energy = Math.max(0, player.energy - 35);
+      player.shieldTimer = 1.6;
+      player.pulseWaveActive = true;
+      player.pulseWaveRadius = player.radius;
+      sound.playPulse();
+      spawnParticles(player.x, player.y, '#38bdf8', 22, 220);
+      addShake(0.18, 5);
+    }
+
+    function addShake(duration, magnitude) {
+      shakeTime = Math.max(shakeTime, duration);
+      shakeMagnitude = Math.max(shakeMagnitude, magnitude);
+    }
+
+    function spawnParticles(x, y, color, count, speed = 150) {
+      for (let i = 0; i < count; i++) {
+        const angle = Math.random() * Math.PI * 2;
+        const spd = speed * (0.3 + Math.random() * 0.9);
+        particles.push({
+          x, y,
+          vx: Math.cos(angle) * spd,
+          vy: Math.sin(angle) * spd,
+          life: 0.4 + Math.random() * 0.45,
+          maxLife: 0.85,
+          size: 2 + Math.random() * 3.5,
+          color
+        });
+      }
+    }
+
+    function spawnObstacle() {
+      const difficulty = 1 + (wave - 1) * 0.22;
+      const roll = Math.random();
+
+      if (roll < 0.62) {
+        // Asteroida
+        const radius = 16 + Math.random() * 24;
+        const verts = 7 + Math.floor(Math.random() * 4);
+        const shape = [];
+        for (let i = 0; i < verts; i++) {
+          shape.push(0.75 + Math.random() * 0.35);
+        }
+        obstacles.push({
+          type: 'asteroid',
+          x: Math.random() * (width - radius * 2) + radius,
+          y: -radius - 20,
+          vx: (Math.random() - 0.5) * 45 * difficulty,
+          vy: (155 + Math.random() * 110) * difficulty,
+          radius,
+          angle: Math.random() * Math.PI * 2,
+          rotSpeed: (Math.random() - 0.5) * 2.2,
+          shape,
+          damage: 22
+        });
+      } else if (roll < 0.85) {
+        // Kosmiczne śmieci (szybszy satelita/panel)
+        const radius = 14 + Math.random() * 8;
+        obstacles.push({
+          type: 'debris',
+          x: Math.random() * (width - radius * 2) + radius,
+          y: -30,
+          vx: (Math.random() - 0.5) * 80,
+          vy: (240 + Math.random() * 90) * difficulty,
+          radius,
+          angle: Math.random() * Math.PI * 2,
+          rotSpeed: (Math.random() - 0.5) * 4.5,
+          damage: 16
+        });
+      } else {
+        // Rozbłysk słoneczny (szeroki, świecący pocisk)
+        const radius = 18;
+        obstacles.push({
+          type: 'flare',
+          x: Math.random() * (width - 80) + 40,
+          y: -40,
+          vx: 0,
+          vy: (290 + Math.random() * 100) * difficulty,
+          radius,
+          angle: 0,
+          rotSpeed: 0,
+          damage: 28
+        });
+      }
+    }
+
+    function spawnCollectible() {
+      const isTaumeba = Math.random() < 0.32;
+      const radius = isTaumeba ? 14 : 12;
+      collectibles.push({
+        type: isTaumeba ? 'taumeba' : 'astrophage',
+        x: Math.random() * (width - 60) + 30,
+        y: -30,
+        vy: 140 + Math.random() * 60 + wave * 12,
+        radius,
+        pulse: Math.random() * Math.PI * 2
+      });
+    }
+
+    // --- 8. PĘTLA AKTUALIZACJI (UPDATE) ---
+    function update(dt) {
+      // Gwiazdy poruszają się zawsze (nawet w menu dla klimatu)
+      const starSpeedMult = gameState === 'playing' ? (1 + (wave - 1) * 0.25) : 0.45;
+      for (const s of stars) {
+        s.y += s.speed * starSpeedMult * dt;
+        if (s.y > height + 5) {
+          s.y = -5;
+          s.x = Math.random() * width;
+        }
+      }
+
+      if (gameState !== 'playing') return;
+
+      // Postęp misji i fal
+      distance += dt * (0.45 + wave * 0.08);
+      score += dt * 18 * wave;
+      const newWave = 1 + Math.floor(distance / 8);
+      if (newWave > wave) {
+        wave = newWave;
+        showToast(`Fala ${wave} • Prędkość rośnie!`);
+        sound.playCollect(true);
+      }
+
+      // Regeneracja minimalna Astrofaga
+      player.energy = Math.min(player.maxEnergy, player.energy + dt * 4.5);
+
+      if (player.invulnTimer > 0) player.invulnTimer -= dt;
+      if (player.shieldTimer > 0) player.shieldTimer -= dt;
+      if (shakeTime > 0) shakeTime -= dt;
+
+      // Fala uderzeniowa impulsu (niszczy pobliskie przeszkody)
+      if (player.pulseWaveActive) {
+        player.pulseWaveRadius += dt * 520;
+        for (let i = obstacles.length - 1; i >= 0; i--) {
+          const o = obstacles[i];
+          const dx = o.x - player.x;
+          const dy = o.y - player.y;
+          if (Math.hypot(dx, dy) < player.pulseWaveRadius + o.radius) {
+            spawnParticles(o.x, o.y, '#38bdf8', 10, 180);
+            score += 35;
+            obstacles.splice(i, 1);
+          }
+        }
+        if (player.pulseWaveRadius > Math.min(width, height) * 0.48) {
+          player.pulseWaveActive = false;
+        }
+      }
+
+      // Ruch gracza (klawiatura lub dotyk)
+      const moveSpeed = 390;
+      let dx = 0;
+      let dy = 0;
+      if (keys.has('ArrowLeft') || keys.has('KeyA')) dx -= 1;
+      if (keys.has('ArrowRight') || keys.has('KeyD')) dx += 1;
+      if (keys.has('ArrowUp') || keys.has('KeyW')) dy -= 1;
+      if (keys.has('ArrowDown') || keys.has('KeyS')) dy += 1;
+
+      if (dx !== 0 || dy !== 0) {
+        const len = Math.hypot(dx, dy);
+        player.vx = (dx / len) * moveSpeed;
+        player.vy = (dy / len) * moveSpeed;
+        player.x += player.vx * dt;
+        player.y += player.vy * dt;
+        player.tilt += (dx * 0.25 - player.tilt) * Math.min(1, dt * 12);
+      } else if (touchActive) {
+        const tx = touchTargetX - player.x;
+        const ty = touchTargetY - player.y;
+        player.x += tx * Math.min(1, dt * 14);
+        player.y += ty * Math.min(1, dt * 14);
+        player.tilt += (Math.max(-1, Math.min(1, tx / 40)) * 0.28 - player.tilt) * Math.min(1, dt * 12);
+      } else {
+        player.tilt *= Math.pow(0.001, dt);
+      }
+
+      // Granice ekranu
+      const padX = player.radius + 8;
+      const padY = player.radius + 10;
+      player.x = Math.max(padX, Math.min(width - padX, player.x));
+      player.y = Math.max(padY, Math.min(height - padY, player.y));
+
+      // Płomień silnika (cząsteczki)
+      if (Math.random() < 0.75) {
+        particles.push({
+          x: player.x + (Math.random() - 0.5) * 10,
+          y: player.y + player.radius + 2,
+          vx: (Math.random() - 0.5) * 28,
+          vy: 120 + Math.random() * 80,
+          life: 0.22 + Math.random() * 0.14,
+          maxLife: 0.36,
+          size: 3 + Math.random() * 2.5,
+          color: player.shieldTimer > 0 ? '#38bdf8' : '#f59e0b'
+        });
+      }
+
+      // Spawn przeszkód i próbek
+      spawnObstacleTimer -= dt;
+      if (spawnObstacleTimer <= 0) {
+        spawnObstacle();
+        spawnObstacleTimer = Math.max(0.28, 0.92 - (wave - 1) * 0.085);
+      }
+
+      spawnCollectibleTimer -= dt;
+      if (spawnCollectibleTimer <= 0) {
+        spawnCollectible();
+        spawnCollectibleTimer = 1.05 + Math.random() * 0.65;
+      }
+
+      // Aktualizacja przeszkód i kolizji
+      for (let i = obstacles.length - 1; i >= 0; i--) {
+        const o = obstacles[i];
+        o.x += o.vx * dt;
+        o.y += o.vy * dt;
+        o.angle += o.rotSpeed * dt;
+
+        if (o.y > height + 80 || o.x < -80 || o.x > width + 80) {
+          obstacles.splice(i, 1);
+          continue;
+        }
+
+        const dist = Math.hypot(o.x - player.x, o.y - player.y);
+        if (dist < o.radius + player.radius - 4) {
+          if (player.shieldTimer > 0) {
+            spawnParticles(o.x, o.y, '#38bdf8', 14, 210);
+            score += 40;
+            sound.playCollect(false);
+            obstacles.splice(i, 1);
+          } else if (player.invulnTimer <= 0) {
+            player.hull -= o.damage;
+            player.invulnTimer = 1.1;
+            addShake(0.32, 9);
+            spawnParticles(player.x, player.y, '#f43f5e', 20, 220);
+            sound.playHit();
+            obstacles.splice(i, 1);
+            if (player.hull <= 0) {
+              player.hull = 0;
+              updateHUD();
+              triggerGameOver();
+              return;
+            }
+          }
+        }
+      }
+
+      // Aktualizacja próbek (Astrofag / Taumeba)
+      for (let i = collectibles.length - 1; i >= 0; i--) {
+        const c = collectibles[i];
+        c.y += c.vy * dt;
+        c.pulse += dt * 5;
+
+        if (c.y > height + 50) {
+          collectibles.splice(i, 1);
+          continue;
+        }
+
+        const dist = Math.hypot(c.x - player.x, c.y - player.y);
+        if (dist < c.radius + player.radius + 6) {
+          if (c.type === 'taumeba') {
+            taumebaCount += 1;
+            score += 150;
+            player.hull = Math.min(player.maxHull, player.hull + 6);
+            spawnParticles(c.x, c.y, '#10b981', 16, 170);
+            sound.playCollect(true);
+          } else {
+            player.energy = Math.min(player.maxEnergy, player.energy + 24);
+            score += 65;
+            spawnParticles(c.x, c.y, '#facc15', 12, 140);
+            sound.playCollect(false);
+          }
+          collectibles.splice(i, 1);
+        }
+      }
+
+      // Aktualizacja cząsteczek
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx * dt;
+        p.y += p.vy * dt;
+        p.life -= dt;
+        if (p.life <= 0) {
+          particles.splice(i, 1);
+        }
+      }
+
+      updateHUD();
+    }
+
+    // --- 9. RENDEROWANIE (DRAW) ---
+    function drawBackground() {
+      if (isDarkMode) {
+        const grad = ctx.createLinearGradient(0, 0, 0, height);
+        grad.addColorStop(0, '#020617');
+        grad.addColorStop(0.55, '#071127');
+        grad.addColorStop(1, '#0b1936');
+        ctx.fillStyle = grad;
+      } else {
+        const grad = ctx.createLinearGradient(0, 0, 0, height);
+        grad.addColorStop(0, '#e0f2fe');
+        grad.addColorStop(0.55, '#f0f9ff');
+        grad.addColorStop(1, '#dbeafe');
+        ctx.fillStyle = grad;
+      }
+      ctx.fillRect(0, 0, width, height);
+
+      // Gwiazdy (paralaksa)
+      for (const s of stars) {
+        ctx.globalAlpha = s.alpha;
+        ctx.fillStyle = isDarkMode ? '#e2e8f0' : '#0369a1';
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    function drawPlayer() {
+      // Fala impulsu
+      if (player.pulseWaveActive) {
+        ctx.save();
+        ctx.strokeStyle = isDarkMode ? 'rgba(56, 189, 248, 0.75)' : 'rgba(2, 132, 199, 0.8)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, player.pulseWaveRadius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.save();
+      ctx.translate(player.x, player.y);
+      ctx.rotate(player.tilt);
+
+      // Miganie przy nieśmiertelności po uderzeniu
+      if (player.invulnTimer > 0 && Math.floor(player.invulnTimer * 14) % 2 === 0 && player.shieldTimer <= 0) {
+        ctx.globalAlpha = 0.45;
+      }
+
+      // Poświata tarczy
+      if (player.shieldTimer > 0) {
+        ctx.strokeStyle = '#38bdf8';
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.18)';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, player.radius + 13, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Kadłub statku "Hail Mary"
+      ctx.shadowColor = isDarkMode ? '#38bdf8' : '#0284c7';
+      ctx.shadowBlur = 14;
+
+      // Skrzydła boczne
+      ctx.fillStyle = isDarkMode ? '#1e293b' : '#475569';
+      ctx.beginPath();
+      ctx.moveTo(0, -14);
+      ctx.lineTo(-22, 16);
+      ctx.lineTo(-8, 12);
+      ctx.lineTo(8, 12);
+      ctx.lineTo(22, 16);
+      ctx.closePath();
+      ctx.fill();
+
+      // Główny korpus
+      ctx.fillStyle = isDarkMode ? '#f8fafc' : '#0f172a';
+      ctx.beginPath();
+      ctx.moveTo(0, -24);
+      ctx.lineTo(-9, 10);
+      ctx.lineTo(-5, 18);
+      ctx.lineTo(5, 18);
+      ctx.lineTo(9, 10);
+      ctx.closePath();
+      ctx.fill();
+
+      // Kokpit
+      ctx.fillStyle = '#38bdf8';
+      ctx.beginPath();
+      ctx.ellipse(0, -6, 4.5, 8, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    function drawObstacles() {
+      for (const o of obstacles) {
+        ctx.save();
+        ctx.translate(o.x, o.y);
+        ctx.rotate(o.angle);
+
+        if (o.type === 'asteroid') {
+          ctx.fillStyle = isDarkMode ? '#475569' : '#334155';
+          ctx.strokeStyle = isDarkMode ? '#94a3b8' : '#0f172a';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          o.shape.forEach((mult, idx) => {
+            const a = (idx / o.shape.length) * Math.PI * 2;
+            const r = o.radius * mult;
+            if (idx === 0) ctx.moveTo(Math.cos(a) * r, Math.sin(a) * r);
+            else ctx.lineTo(Math.cos(a) * r, Math.sin(a) * r);
+          });
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        } else if (o.type === 'debris') {
+          ctx.fillStyle = '#f97316';
+          ctx.strokeStyle = isDarkMode ? '#fed7aa' : '#7c2d12';
+          ctx.lineWidth = 2;
+          ctx.fillRect(-o.radius, -o.radius * 0.45, o.radius * 2, o.radius * 0.9);
+          ctx.strokeRect(-o.radius, -o.radius * 0.45, o.radius * 2, o.radius * 0.9);
+        } else if (o.type === 'flare') {
+          ctx.shadowColor = '#ef4444';
+          ctx.shadowBlur = 20;
+          const g = ctx.createRadialGradient(0, 0, 2, 0, 0, o.radius * 1.4);
+          g.addColorStop(0, '#fef08a');
+          g.addColorStop(0.5, '#f97316');
+          g.addColorStop(1, 'rgba(239, 68, 68, 0)');
+          ctx.fillStyle = g;
+          ctx.beginPath();
+          ctx.arc(0, 0, o.radius * 1.4, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        ctx.restore();
+      }
+    }
+
+    function drawCollectibles() {
+      for (const c of collectibles) {
+        const s = 1 + Math.sin(c.pulse) * 0.14;
+        ctx.save();
+        ctx.translate(c.x, c.y);
+        ctx.scale(s, s);
+
+        if (c.type === 'taumeba') {
+          // Taumeba (zielona, świecąca)
+          ctx.shadowColor = '#10b981';
+          ctx.shadowBlur = 16;
+          ctx.fillStyle = '#10b981';
+          ctx.beginPath();
+          ctx.arc(0, 0, c.radius, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#d1fae5';
+          ctx.beginPath();
+          ctx.arc(-3, -3, c.radius * 0.4, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          // Astrofag (złocisto-żółta energia)
+          ctx.shadowColor = '#facc15';
+          ctx.shadowBlur = 14;
+          ctx.fillStyle = '#facc15';
+          ctx.beginPath();
+          ctx.moveTo(0, -c.radius);
+          ctx.lineTo(c.radius, 0);
+          ctx.lineTo(0, c.radius);
+          ctx.lineTo(-c.radius, 0);
+          ctx.closePath();
+          ctx.fill();
+        }
+        ctx.restore();
+      }
+    }
+
+    function drawParticles() {
+      for (const p of particles) {
+        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    function draw() {
+      ctx.save();
+      if (shakeTime > 0) {
+        const sx = (Math.random() - 0.5) * shakeMagnitude * 2;
+        const sy = (Math.random() - 0.5) * shakeMagnitude * 2;
+        ctx.translate(sx, sy);
+      }
+
+      drawBackground();
+      drawCollectibles();
+      drawObstacles();
+      drawParticles();
+      if (gameState !== 'gameover') {
+        drawPlayer();
+      }
+
+      ctx.restore();
+    }
+
+    function gameLoop(timestamp) {
+      if (!lastTime) lastTime = timestamp;
+      const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+      lastTime = timestamp;
+
+      update(dt);
+      draw();
+      requestAnimationFrame(gameLoop);
+    }
+
+    // --- 10. EVENT LISTENERS (Klawiatura, Dotyk, UI) ---
+    window.addEventListener('resize', resizeCanvas);
+
+    window.addEventListener('keydown', (e) => {
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) {
+        e.preventDefault();
+      }
+      keys.add(e.code);
+
+      if (e.code === 'Space' && gameState === 'playing') {
+        activatePulse();
+      } else if ((e.code === 'KeyP' || e.code === 'Escape') && (gameState === 'playing' || gameState === 'paused')) {
+        togglePause();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keys.delete(e.code);
+    });
+
+    // Sterowanie dotykiem na canvasie (Android / iOS)
+    canvas.addEventListener('touchstart', (e) => {
+      if (gameState !== 'playing') return;
+      const t = e.touches[0];
+      if (!t) return;
+      touchActive = true;
+      touchTargetX = t.clientX;
+      touchTargetY = t.clientY - 24;
+    }, { passive: true });
+
+    canvas.addEventListener('touchmove', (e) => {
+      if (gameState !== 'playing') return;
+      const t = e.touches[0];
+      if (!t) return;
+      touchActive = true;
+      touchTargetX = t.clientX;
+      touchTargetY = t.clientY - 24;
+    }, { passive: true });
+
+    canvas.addEventListener('touchend', () => {
+      touchActive = false;
+    }, { passive: true });
+
+    // Przyciski UI
+    function syncMusicUI() {
+      const icon = sound.musicEnabled ? '🎵' : '🔇';
+      const label = sound.musicEnabled ? 'ON' : 'OFF';
+      document.getElementById('musicIcon').textContent = icon;
+      document.getElementById('musicLabel').textContent = label;
+      document.querySelectorAll('.musicIconMirror').forEach(el => el.textContent = icon);
+    }
+
+    document.getElementById('startBtn').addEventListener('click', startGame);
+    document.getElementById('restartBtn').addEventListener('click', startGame);
+    document.getElementById('restartFromPauseBtn').addEventListener('click', startGame);
+    document.getElementById('resumeBtn').addEventListener('click', togglePause);
+    document.getElementById('pauseBtn').addEventListener('click', togglePause);
+    document.getElementById('pulseBtn').addEventListener('click', () => {
+      sound.init();
+      activatePulse();
+    });
+
+    document.getElementById('themeToggleBtn').addEventListener('click', () => {
+      sound.init();
+      sound.playClick();
+      applyTheme(!isDarkMode);
+    });
+    document.getElementById('startThemeBtn').addEventListener('click', () => {
+      sound.init();
+      sound.playClick();
+      applyTheme(!isDarkMode);
+    });
+
+    document.getElementById('musicToggleBtn').addEventListener('click', () => {
+      sound.init();
+      sound.toggleMusic();
+      syncMusicUI();
+    });
+    document.getElementById('startMusicBtn').addEventListener('click', () => {
+      sound.init();
+      sound.toggleMusic();
+      syncMusicUI();
+    });
+
+    document.getElementById('sfxToggleBtn').addEventListener('click', () => {
+      sound.init();
+      const on = sound.toggleSfx();
+      document.getElementById('sfxIcon').textContent = on ? '🔊' : '🔈';
+      if (on) sound.playClick();
+    });
+
+    // --- 11. START APLIKACJI ---
+    window.onload = function () {
+      startBestScore.textContent = bestScore.toLocaleString('pl-PL');
+      resizeCanvas();
+      syncMusicUI();
+      requestAnimationFrame(gameLoop);
+    };
+  </script>
+</body>
+</html>
